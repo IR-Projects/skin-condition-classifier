@@ -47,6 +47,8 @@ def parse_args():
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--data-dir", default="data/splits")
     p.add_argument("--checkpoint-dir", default="checkpoints")
+    p.add_argument("--run-name", default=None,
+                   help="MLflow run name (default: <backbone>-seed<seed>)")
     p.add_argument("--clinical-oversample", type=float, default=1.0,
                    help="draw clinical-photo images of classes that also have dermoscopy "
                         "images this many times more often (1 = off, 3 is a good start)")
@@ -168,7 +170,7 @@ def main():
 
     import mlflow
     init_tracking()
-    mlflow.start_run(run_name=f"{args.backbone}-seed{args.seed}")
+    mlflow.start_run(run_name=args.run_name or f"{args.backbone}-seed{args.seed}")
 
     def _run(cmd):
         try:
