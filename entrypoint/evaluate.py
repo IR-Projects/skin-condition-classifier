@@ -19,6 +19,7 @@ What it writes to --out-dir:
     confusion_matrix.csv    raw counts
     confusion_matrix.png    counts and row-normalised
     per_source.csv          recall per (source, class): shows dataset shortcuts
+    per_domain.csv          recall per (domain, class) with 95% intervals (if a domain column exists)
     threshold_sweep.csv     what happens if low-confidence predictions are rejected
     threshold_sweep.png     coverage vs accuracy / precision
     predictions.csv         one row per image: true, predicted, confidence, all probabilities
@@ -145,6 +146,18 @@ def expected_calibration_error(conf, correct, bins=10):
         if m.any():
             ece += m.mean() * abs(correct[m].mean() - conf[m].mean())
     return float(ece)
+
+
+
+def wilson_ci(k, n, z=1.96):
+    """95% Wilson interval for a proportion k/n (honest about small test sets)."""
+    if n == 0:
+        return float("nan"), float("nan")
+    ph = k / n
+    d = 1 + z * z / n
+    c = (ph + z * z / (2 * n)) / d
+    h = z * ((ph * (1 - ph) / n + z * z / (4 * n * n)) ** 0.5) / d
+    return max(0.0, c - h), min(1.0, c + h)
 
 
 def per_class_table(y, pred, classes):
@@ -289,11 +302,30 @@ def main():
         print(meta.groupby("source")["correct"].agg(["size", "mean"])
               .rename(columns={"size": "n", "mean": "accuracy"}).round(4).to_string())
 
+    # per-domain recall (dermoscopy vs clinical photo) with 95% intervals
+    if "domain" in meta.columns:
+        meta = meta.assign(pred=pred, true=y, correct=(pred == y))
+        rows = []
+        for (dom, cls), g in meta.groupby(["domain", "class"]):
+            n, k = len(g), int(g["correct"].sum())
+            lo, hi = wilson_ci(k, n)
+            rows.append({"domain": dom, "class": cls, "n": n, "correct": k,
+                         "recall": k / n, "ci95_low": lo, "ci95_high": hi})
+        dom_df = pd.DataFrame(rows)
+        dom_df.to_csv(os.path.join(out_dir, "per_domain.csv"), index=False)
+        print("\nRecall per domain and class (95% Wilson interval):")
+        print(dom_df.round(3).to_string(index=False))
+        for dom, g in meta.groupby("domain"):
+            metrics[f"accuracy_{dom}"] = float(g["correct"].mean())
+        print("\nAccuracy per domain:")
+        print(meta.groupby("domain")["correct"].agg(["size", "mean"])
+              .rename(columns={"size": "n", "mean": "accuracy"}).round(4).to_string())
+
     sweep = threshold_sweep(probs, y, CLASS_NAMES)
     sweep.to_csv(os.path.join(out_dir, "threshold_sweep.csv"), index=False)
     plot_sweep(sweep, os.path.join(out_dir, "threshold_sweep.png"))
 
-    keep_cols = [c for c in ("path", "source", "class") if c in meta.columns]
+    keep_cols = [c for c in ("path", "source", "domain", "class") if c in meta.columns]
     preds_df = meta[keep_cols].copy()
     preds_df["pred"] = [CLASS_NAMES[i] for i in pred]
     preds_df["confidence"] = conf
