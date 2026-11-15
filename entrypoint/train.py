@@ -12,10 +12,11 @@ import sys
 import time
 
 import numpy as np
+import pandas as pd
 import torch
 import torch.nn as nn
 from sklearn.metrics import f1_score, recall_score
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, WeightedRandomSampler
 import random
 import subprocess
 
@@ -46,6 +47,12 @@ def parse_args():
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--data-dir", default="data/splits")
     p.add_argument("--checkpoint-dir", default="checkpoints")
+    p.add_argument("--clinical-oversample", type=float, default=1.0,
+                   help="draw clinical-photo images of classes that also have dermoscopy "
+                        "images this many times more often (1 = off, 3 is a good start)")
+    p.add_argument("--tiebreak-eps", type=float, default=0.005,
+                   help="epochs whose val macro-F1 is within this of the best count as tied; "
+                        "among tied epochs the lowest val loss is saved")
     return p.parse_args()
 
 
@@ -120,15 +127,35 @@ def main():
         root=args.image_root,
     )
 
-    # class weights from TRAIN counts only
-    counts = train_ds.df["class"].value_counts()
+    # Sampling weights. Classes that exist as BOTH dermoscopy and clinical photos
+    # (melanoma, nevus, bcc, seborrheic keratosis) have far fewer clinical images,
+    # so the model can learn "clinical photo -> acne/eczema/vitiligo". Drawing the
+    # clinical ones more often breaks that shortcut.
+    df = train_ds.df
+    sample_w = np.ones(len(df), dtype=np.float64)
+    sampler = None
+    if args.clinical_oversample > 1.0 and "domain" in df.columns:
+        n_dom = df.groupby("class")["domain"].nunique()
+        mixed = set(n_dom[n_dom > 1].index)
+        boost = ((df["domain"] == "clinical") & df["class"].isin(mixed)).to_numpy()
+        sample_w[boost] = args.clinical_oversample
+        gen = torch.Generator().manual_seed(args.seed)
+        sampler = WeightedRandomSampler(sample_w, num_samples=len(df),
+                                        replacement=True, generator=gen)
+        print(f"Clinical oversampling x{args.clinical_oversample:g} on classes "
+              f"{sorted(mixed)}: {int(boost.sum())} images boosted")
+
+    # class weights from the TRAIN distribution the model actually sees
+    # (effective counts = sum of sampling weights per class)
+    eff = pd.Series(sample_w).groupby(df["class"].to_numpy()).sum()
     weights = torch.tensor(
-        [len(train_ds) / (len(CLASS_NAMES) * counts[c]) for c in CLASS_NAMES],
+        [eff.sum() / (len(CLASS_NAMES) * eff[c]) for c in CLASS_NAMES],
         dtype=torch.float32,
     ).to(device)
 
     pin = device == "cuda"
-    train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True,
+    train_loader = DataLoader(train_ds, batch_size=args.batch_size,
+                              shuffle=sampler is None, sampler=sampler,
                               num_workers=args.num_workers, pin_memory=pin)
     val_loader = DataLoader(val_ds, batch_size=args.batch_size, shuffle=False,
                             num_workers=args.num_workers, pin_memory=pin)
@@ -160,10 +187,12 @@ def main():
         "batch_size": args.batch_size, "lr": args.lr, "optimizer": "adamw",
         "scheduler": "cosine", "class_weighted": True, "pretrained": True,
         "seed": args.seed, "num_classes": len(CLASS_NAMES),
+        "data_dir": args.data_dir, "clinical_oversample": args.clinical_oversample,
+        "tiebreak_eps": args.tiebreak_eps,
     })
 
     os.makedirs(args.checkpoint_dir, exist_ok=True)
-    best_f1 = -1.0
+    best_f1, best_loss, max_f1 = -1.0, float("inf"), -1.0
     best_path = os.path.join(args.checkpoint_dir, f"{args.backbone}_best.pt")
     mel = CLASS_NAMES.index("melanoma")
 
@@ -181,8 +210,13 @@ def main():
                 "val_loss": vl_loss, "val_acc": vl_acc, "val_macro_f1": vl_f1,
                 **{f"recall_{c}": float(r) for c, r in zip(CLASS_NAMES, rec)},
             }, step=epoch)
-            if vl_f1 > best_f1:
-                best_f1 = vl_f1
+            # Save when this epoch is within eps of the best macro-F1 seen so far AND
+            # either has a lower val loss than the saved one or the saved one has
+            # fallen out of that near-best band. Avoids picking on 0.001 F1 noise.
+            max_f1 = max(max_f1, vl_f1)
+            near_best = vl_f1 >= max_f1 - args.tiebreak_eps
+            if near_best and (vl_loss < best_loss or best_f1 < max_f1 - args.tiebreak_eps):
+                best_f1, best_loss = vl_f1, vl_loss
                 torch.save({"state_dict": model.state_dict(), "classes": CLASS_NAMES,
                             "backbone": args.backbone, "img_size": 224}, best_path)
     finally:
@@ -190,7 +224,8 @@ def main():
             mlflow.log_artifact(best_path)
         mlflow.end_run()
 
-    print(f"Best val macro-F1: {best_f1:.4f}")
+    print(f"Saved checkpoint: val macro-F1 {best_f1:.4f}, val loss {best_loss:.4f} "
+          f"(best epoch macro-F1 seen: {max_f1:.4f})")
     print(f"Checkpoint saved: {best_path}")
 
 

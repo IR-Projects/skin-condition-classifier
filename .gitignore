@@ -190,3 +190,8 @@ src/data/vitiligo_crop_comparison.png
 .dvc/config.local
 kaggle.json
 checkpoints/
+
+reports/
+data_raw.zip
+skin_data.zip
+checkpoints/

@@ -34,4 +34,4 @@
 ## Known limitations to document
 - DermNet watermark visible on eczema images → potential short-cut learning
 - Four source datasets have no patient IDs (acne, bcc, DermNet eczema, SkinDiseaseBD vitiligo). Vitiligo now clustered; others still carry residual leakage risk.
-- Small class imbalance remains: nevus 1,708 vs acne 923 in train. Will evaluate with confusion matrix before deciding whether to rebalance.
+- Small class imbalance remains: nevus 1,708 vs acne 923 in train. Will evaluate with confusion matrix before deciding whether to rebalance.## Update: DVC remote now on Hugging Face Storage Bucket (Oct 14)

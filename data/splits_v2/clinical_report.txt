@@ -1,0 +1,24 @@
+Images per class x domain x split
+
+split                            train  val  test
+class                domain                      
+acne                 clinical      791  132   395
+bcc                  clinical      659  111   331
+                     dermoscopy    971  162   485
+eczema               clinical     1146  189   566
+melanoma             clinical       81   14    40
+                     dermoscopy    971  162   486
+nail_psoriasis       clinical     1239  207   619
+nevus                clinical      145   24    74
+                     dermoscopy   1464  244   732
+seborrheic_keratosis clinical      139   24    71
+                     dermoscopy   1544  258   771
+vitiligo             clinical     1181  197   591
+
+Totals per split: {'train': 10331, 'test': 5161, 'val': 1724}
+
+New clinical images by source and split:
+split           test  train  val
+source                          
+Fitzpatrick17k   104    200   36
+PAD-UFES-20      412    824  137

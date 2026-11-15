@@ -1,0 +1,5 @@
+class,acne,bcc,eczema,melanoma,nail_psoriasis,nevus,seborrheic_keratosis,vitiligo
+bcc,4,129,150,4,5,1,28,10
+melanoma,0,4,15,2,0,3,8,8
+nevus,0,5,20,1,0,12,19,17
+seborrheic_keratosis,1,2,37,0,0,1,23,7
