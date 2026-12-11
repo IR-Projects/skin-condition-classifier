@@ -1,37 +1,33 @@
-# Project status — end of Week 2, Day 5
+# Project status — Dec 11, 2026 (final week; due Monday Dec 14)
 
 ## Done
-- EDA complete; 8 target classes (tinea dropped, SkinDisNet documented)
-- Manifest built: 18,126 images
-- pHash dedupe: removed 2,623 near-duplicates → 15,503 images
-- Vitiligo pHash clustering (threshold ≤12): fixes patient-level leakage in SkinDiseaseBD/SkinDiseaseClassification
-- Patient-level 70/15/15 split: 10,854 train / 2,328 val / 2,321 test. **Zero group leakage.**
-- DVC + Google Drive remote works for teammate
-- CI passing on GitHub Actions
-- Augmentation pipeline: `get_train_transforms`, `get_train_transforms_aggressive` (vitiligo), `get_eval_transforms`, `get_tencrop_eval_transforms`
-- Dataset class: `src/data/dataset.py` with per-class transform overrides
+- Data v2: 17,216 curated images, 9 sources, two domains (dermoscopy 8,250 / clinical photos 8,966)
+- Clinical photos added (PAD-UFES-20 1,373, Fitzpatrick17k Atlas subset 340) to fix the dermoscopy-vs-phone-photo gap
+- Split: **60 / 10 / 30** (10,331 / 1,724 / 5,161), grouped by patient/lesion/cluster, stratified by class and domain
+- Trained EfficientNet-B0 and ResNet50, 3 seeds each, all tracked in MLflow (DagsHub); checkpoints stored as MLflow artifacts
+- Final model: **ensemble of 3 ResNet50 seeds** (val macro-F1 0.9275, test macro-F1 0.9045, test accuracy 0.897, ECE 0.006)
+- **"Uncertain" threshold 0.59** (chosen on val): test wrong answers 530 -> 309 (-42%), 91.6% of images answered, accuracy on answered 0.935
+- Test split evaluated once; confusion matrix with an "uncertain" column, per-class and per-domain tables saved
+- CI, Docker, FastAPI, `/metrics`
 
-## Remaining before Week 3 model work
-- [ ] Refactor `src/model.py` to two-backbone interface: `build_model(backbone, num_classes, pretrained=True)` supporting `"efficientnet_b0"` and `"resnet50"`
-- [ ] Change `weights=None` → pretrained weights (critical)
-
-## Week 3 plan
-- Model 1: EfficientNet-B0 pretrained (primary)
-- Model 4 ablation: ResNet50 pretrained (for report comparison table)
-- Write `src/train.py` (training loop)
+## Open (as of Dec 11)
+- [ ] API: load 3 checkpoints, average softmax, return "uncertain" below 0.59 (İrem). Also fix phone-photo rotation (`ImageOps.exif_transpose`) and check `/health` does not say `"model": "dummy"`
+- [ ] Models into DVC (`models/resnet50_seed{42,1,2}.pt`, about 90 MB each) so İrem can pull them
+- [ ] End-to-end test through the real API with a clinical melanoma photo and a few dermoscopy images
+- [ ] Monday presentation: confusion matrix, recall per class, false positives before/after, honest limits
 
 ## Locked decisions
-- No training from scratch — pretrained weights required
-- Class names hardcoded alphabetically in `dataset.py` (do not derive per-file)
-- Vitiligo: aggressive crop (scale 0.5–1.0) for training only; eval uses default transforms
+- Final backbone ResNet50 (all 3 seeds beat all 3 EfficientNet-B0 seeds on validation); selection rule: mean validation macro-F1
+- Checkpoint per run: best validation macro-F1, ties within 0.005 broken by lowest validation loss
+- Ensemble and threshold chosen on validation, applied once to test (`docs/chosen.json`: mode ensemble, threshold 0.59). **Do not change after seeing test numbers.**
+- 10-crop TTA not used for the final numbers
+- Class order is fixed alphabetically in `src/classes.py`
 
-## TODO for Week 4 (do NOT forget)
-- [ ] Use `get_tencrop_eval_transforms` for FINAL test-set numbers
-- [ ] Compare per-class accuracy: center crop vs TenCrop
-- [ ] Specifically check vitiligo — it's the class most likely to benefit (train/eval distribution mismatch)
-- [ ] DDI fairness analysis (skin tone accuracy gap) — Week 5
-
-## Known limitations to document
-- DermNet watermark visible on eczema images → potential short-cut learning
-- Four source datasets have no patient IDs (acne, bcc, DermNet eczema, SkinDiseaseBD vitiligo). Vitiligo now clustered; others still carry residual leakage risk.
-- Small class imbalance remains: nevus 1,708 vs acne 923 in train. Will evaluate with confusion matrix before deciding whether to rebalance.## Update: DVC remote now on Hugging Face Storage Bucket (Oct 14)
+## Known limitations
+- Clinical photos are only ~8% of melanoma / nevus / seborrheic keratosis images; the test split has 40 clinical melanoma images, so per-domain recall has wide intervals
+- Melanoma test recall 0.741 (0.646 strict after the threshold, 0.865 if "uncertain" counts as referred to a doctor)
+- Threshold reached its precision target on validation (0.95) but not on test (0.935)
+- DermNet watermark on eczema images; some sources have no patient IDs (residual leakage risk)
+- DDI fairness check, Grad-CAM, Optuna and the model registry were not done
+- Fitzpatrick17k: only 340 of the targeted 1,234 images could be downloaded (dead links)
+- Licences: ACNE04, Fitzpatrick17k and DDI are academic / non-commercial; several others not verified
