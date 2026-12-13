@@ -1,4 +1,4 @@
-# Project status — Dec 11, 2026 (final week; due Monday Dec 14)
+# Project status — Dec 13, 2026 (final week; due Monday Dec 14)
 
 ## Done
 - Data v2: 17,216 curated images, 9 sources, two domains (dermoscopy 8,250 / clinical photos 8,966)
@@ -8,13 +8,13 @@
 - Final model: **ensemble of 3 ResNet50 seeds** (val macro-F1 0.9275, test macro-F1 0.9045, test accuracy 0.897, ECE 0.006)
 - **"Uncertain" threshold 0.59** (chosen on val): test wrong answers 530 -> 309 (-42%), 91.6% of images answered, accuracy on answered 0.935
 - Test split evaluated once; confusion matrix with an "uncertain" column, per-class and per-domain tables saved
-- CI, Docker, FastAPI, `/metrics`
+- CI, Docker, FastAPI serving the ensemble with an "uncertain" answer (threshold 0.59), `/metrics`
 
-## Open (as of Dec 11)
-- [ ] API: load 3 checkpoints, average softmax, return "uncertain" below 0.59 (İrem). Also fix phone-photo rotation (`ImageOps.exif_transpose`) and check `/health` does not say `"model": "dummy"`
-- [ ] Models into DVC (`models/resnet50_seed{42,1,2}.pt`, about 90 MB each) so İrem can pull them
+## Open (as of Dec 13)
+- [x] API serves the 3-checkpoint ensemble with the "uncertain" answer, EXIF fix and `/metrics` counters (İrem; CI green, about 250 ms per prediction on CPU in Docker)
+- [x] Models in DVC (`models.dvc`; `dvc pull models.dvc` gives `resnet50_seed{42,1,2}.pt`)
 - [ ] End-to-end test through the real API with a clinical melanoma photo and a few dermoscopy images
-- [ ] Monday presentation: confusion matrix, recall per class, false positives before/after, honest limits
+- [ ] Monday presentation (Dec 14): confusion matrix, recall per class, false positives before/after, honest limits
 
 ## Locked decisions
 - Final backbone ResNet50 (all 3 seeds beat all 3 EfficientNet-B0 seeds on validation); selection rule: mean validation macro-F1
