@@ -8,11 +8,13 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      # Host ./models folder (not in git) mounted read-only into the container
+      # Host ./models folder (pulled with DVC, not in git) mounted read-only into the container
       - ./models:/app/models:ro
     environment:
-      # Real checkpoint path inside the container. Remove this line to run in dummy mode.
-      - MODEL_PATH=/app/models/efficientnet_b0_best.pt
-    # If the checkpoint is missing or broken the app exits; retry a few times, then stop.
+      # Ensemble of three ResNet50 checkpoints. Remove this line to run in dummy mode.
+      - MODEL_PATHS=/app/models/resnet50_seed42.pt,/app/models/resnet50_seed1.pt,/app/models/resnet50_seed2.pt
+      # Below this averaged top probability the API answers "uncertain"
+      - UNCERTAIN_THRESHOLD=0.59
+    # If a checkpoint is missing or broken the app exits; retry a few times, then stop.
     restart: on-failure:3
     # The health check is defined in the Dockerfile (HEALTHCHECK).

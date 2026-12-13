@@ -23,7 +23,7 @@ docker-build:
 	docker build -t skin-api .
 
 docker-run:
-	docker run --rm -p 8000:8000 -v "${PWD}/models:/app/models" -e MODEL_PATH="models/efficientnet_b0_best.pt" skin-api
+	docker run --rm -p 8000:8000 -v "$(CURDIR)/models:/app/models:ro" -e MODEL_PATHS="/app/models/resnet50_seed42.pt,/app/models/resnet50_seed1.pt,/app/models/resnet50_seed2.pt" skin-api
 
 compose-up:
 	docker compose up

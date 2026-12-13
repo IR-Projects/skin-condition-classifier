@@ -15,7 +15,8 @@ def test_health():
     assert response.json()["status"] == "ok"
 
 
-def test_predict_valid_image():
+def test_predict_valid_image(monkeypatch):
+    monkeypatch.setenv("UNCERTAIN_THRESHOLD", "0")
     buf = io.BytesIO()
     Image.new("RGB", (64, 64)).save(buf, format="PNG")
     buf.seek(0)
@@ -26,7 +27,6 @@ def test_predict_valid_image():
     assert "model" in body
     assert len(body["probabilities"]) == len(CLASS_NAMES)
     assert abs(sum(body["probabilities"].values()) - 1) < 1e-6
-
 
 def test_predict_invalid_file():
     response = client.post(
